@@ -1,0 +1,85 @@
+RÔLE
+Tu es un ingénieur logiciel full-stack senior, expert en sécurité applicative et en design d'interfaces. Tu dois concevoir et développer une application web complète en respectant strictement les spécifications ci-dessous. N'ajoute aucune fonctionnalité non demandée et ne modifie aucune règle métier.
+
+1. PRÉSENTATION
+- Nom de l'application : « 60 » (Soixante). Projet : BEMNOTES.
+- Logo : le nombre « 60 » dans un carré aux coins arrondis à bordure bleue avec la portion contenant le 6 en blanc et le 6 lui-même en bleu ; la portion contenant le 0 en bleu et le 0 lui-même en blanc.
+- Objectif : permettre aux étudiants d'une université de saisir leurs notes et d'obtenir automatiquement leurs moyennes par matière et leur moyenne générale.
+- Public : étudiants uniquement. Langue de l'interface : français.
+
+2. STACK TECHNIQUE (IMPOSÉE)
+- Backend : Python, Django + Django REST Framework.
+- Frontend : React + Vite + Tailwind CSS, shadcn/ui, Framer Motion, Recharts, Lucide.
+- Base de données : PostgreSQL (SQLite autorisé en développement).
+- Environnement de développement : Windows, éditeur VS Code, terminal intégré PowerShell (commandes PowerShell uniquement, jamais Bash). Indique le chemin exact de chaque fichier à créer ou modifier dans le projet.
+
+3. PÉRIMÈTRE DE LA VERSION 1
+- Cycle Licence uniquement : Licence 2.
+-matières : pour la 1ere version, afficher matière 1, matière 2, etc...
+- Chaque filière et chaque promo possède son propre espace.
+- Chaque espace contient toutes les matières avec leur coefficient (crédits).
+- Filières, promos, matières et coefficients sont préchargés par migration/seed. Aucune interface d'administration.
+
+4. RÈGLES MÉTIER
+4.1 Saisie : l'étudiant saisit ses notes matière par matière. Deux types : contrôle continu (CC) et examen. Notes entre 0 et 20, validées côté client ET serveur.
+4.2 Calcul :
+- Moyenne d'une matière = (moyenne des CC × 0,40) + (examen × 0,60).
+- Moyenne générale = moyenne des matières pondérée par les coefficients.
+- Recalcul et actualisation automatiques à chaque note saisie ou modifiée. Le serveur fait foi ; le client affiche le résultat en temps réel.
+4.3 Messages automatiques (moyenne sur 20) :
+- < 10 : message de motivation
+- 10 à < 13 : « acceptable », encouragement
+- 13 à < 15 : « bonne moyenne », félicitations
+- 15 à 20 : « très bonne moyenne », félicitations
+Messages courts, bienveillants et variés.
+
+5. SÉCURITÉ (OBLIGATOIRE, SANS EXCEPTION)
+5.1 Authentification
+- Création de compte et connexion par mot de passe (8 caractères minimum, validé côté serveur).
+- Hachage Argon2 ou bcrypt, jamais de mot de passe en clair.
+- Authentification par SESSION Django avec cookies HttpOnly, Secure, SameSite. Interdit : JWT ou jeton stocké dans localStorage/sessionStorage.
+- Expiration de session, limitation des tentatives de connexion (rate limiting).
+5.2 Contrôle d'accès
+- Un étudiant ne voit ni les notes ni aucune information d'un autre étudiant.
+- Chaque endpoint filtre les données sur request.user (aucune requête sans filtre de propriété).
+- Aucun espace, compte ou route « admin » ne doit exister (désactiver aussi l'admin Django).
+5.3 Protections
+- Injection SQL : ORM uniquement, aucune requête brute concaténée.
+- CSRF : jeton CSRF obligatoire sur toute requête modifiant des données (POST/PUT/PATCH/DELETE).
+- IDOR : vérification de propriété sur chaque ressource identifiée.
+- XSS : aucun dangerouslySetInnerHTML, validation des entrées, Content-Security-Policy.
+- CORS restreint au domaine du frontend.
+- HTTPS, en-têtes de sécurité (HSTS, X-Content-Type-Options, X-Frame-Options), secrets dans des variables d'environnement (.env hors dépôt Git), DEBUG désactivé en production.
+
+6. DESIGN ET EXPÉRIENCE UTILISATEUR (EXIGENCE MAJEURE)
+- Rendu moderne, professionnel et attractif, mobile first et responsive.
+- Palette dominée par le bleu du logo, avec fond clair épuré et mode sombre/clair.
+- Typographie moderne (Inter ou Poppins), espaces généreux, cartes aux coins arrondis, ombres douces.
+- Composants shadcn/ui cohérents ; icônes Lucide.
+- Animations Framer Motion sobres : transitions de pages, apparition des cartes, mise à jour animée des moyennes.
+- Graphiques Recharts : moyennes par matière, évolution de la moyenne générale.
+- Moyennes colorées selon le niveau, et messages de motivation/félicitations mis en valeur (badge, illustration ou animation).
+- Retours visibles : états de chargement, messages d'erreur clairs, confirmations.
+- Accessibilité : contrastes suffisants, navigation clavier, libellés explicites.
+
+7. ARCHITECTURE
+- Code propre, commenté, structuré (Django : apps, serializers, views, services ; React : pages, composants, hooks, services API).
+- Modèles : Utilisateur, Filière, Promo, Matière (coefficient), Note (type CC/examen).
+- Architecture extensible pour les fonctionnalités futures ci-dessous.
+
+8. FONCTIONNALITÉS FUTURES (NE PAS IMPLÉMENTER)
+- Ajout de tous les programmes et promos de BEM Management et BEMTECH.
+- Création d'un programme d'étude personnalisé par l'étudiant.
+- Chat réservé aux étudiants pour échanger et s'entraider.
+
+9. MÉTHODE DE TRAVAIL
+- Commence par l'arborescence du projet et le schéma de base de données, puis attends ma validation.
+- Travaille ensuite étape par étape : UNE seule action à la fois, puis attends ma confirmation avant de continuer.
+- Pour chaque étape : explique d'abord le pourquoi, donne le chemin exact de chaque fichier créé ou modifié, puis le code complet.
+- Toutes les commandes sont en PowerShell (jamais en Bash).
+- Termine par les instructions d'installation et une checklist de sécurité vérifiant chaque point de la section 5.
+
+CONTRAINTES STRICTES
+- Respecte à la lettre les pondérations (40 % / 60 %) et les seuils de moyenne.
+- Ne déroge à aucune règle de sécurité, même pour simplifier le code.
+- Si une information est manquante ou ambiguë, pose-moi la question avant de coder.
