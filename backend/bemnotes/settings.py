@@ -51,6 +51,11 @@ DEBUG = env_bool('DJANGO_DEBUG', default=not IS_PRODUCTION)
 if IS_PRODUCTION and DEBUG:
     raise ImproperlyConfigured('DJANGO_DEBUG doit être false en production.')
 
+VAPID_PUBLIC_KEY = os.getenv('VAPID_PUBLIC_KEY', '').strip()
+VAPID_PRIVATE_KEY = os.getenv('VAPID_PRIVATE_KEY', '').strip()
+VAPID_ADMIN_EMAIL = os.getenv('VAPID_ADMIN_EMAIL', '').strip()
+REMINDER_ACTIVE_WINDOW_SECONDS = 90
+
 ALLOWED_HOSTS = env_list(
     'DJANGO_ALLOWED_HOSTS',
     default='' if IS_PRODUCTION else '127.0.0.1,localhost',
@@ -71,6 +76,7 @@ INSTALLED_APPS = [
     'accounts.apps.AccountsConfig',
     'academics.apps.AcademicsConfig',
     'grades.apps.GradesConfig',
+    'planning.apps.PlanningConfig',
 ]
 
 MIDDLEWARE = [
@@ -185,7 +191,13 @@ REST_FRAMEWORK = {
     'DEFAULT_PERMISSION_CLASSES': [
         'rest_framework.permissions.IsAuthenticated',
     ],
+    'DEFAULT_THROTTLE_RATES': {
+        'heartbeat': '120/minute',
+        'push_subscribe': '20/hour',
+        'planning_write': '60/hour',
+    },
 }
+MAX_PUSH_SUBSCRIPTIONS_PER_USER = 5
 
 CORS_ALLOWED_ORIGINS = env_list(
     'CORS_ALLOWED_ORIGINS',

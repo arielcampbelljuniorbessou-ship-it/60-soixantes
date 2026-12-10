@@ -88,6 +88,8 @@ class AuthenticationSecurityTests(TestCase):
         self.assertEqual(response['X-Content-Type-Options'], 'nosniff')
         self.assertEqual(response['X-Frame-Options'], 'DENY')
         self.assertIn("default-src 'self'", response['Content-Security-Policy'])
+        self.assertIn("worker-src 'self'", response['Content-Security-Policy'])
+        self.assertIn("manifest-src 'self'", response['Content-Security-Policy'])
 
     def test_login_with_csrf_starts_session(self):
         Student.objects.create_user(

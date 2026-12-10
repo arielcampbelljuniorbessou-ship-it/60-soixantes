@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from 'react'
 import { motion } from 'framer-motion'
-import { Activity, LogOut, Move3d, Plus, RotateCcw } from 'lucide-react'
+import { Activity, LogOut, Move3d, Plus, RotateCcw, Search } from 'lucide-react'
+import GradeCalculatorChat from '../chatbot/GradeCalculatorChat'
 import {
   Bar,
   BarChart,
   CartesianGrid,
+  LabelList,
   ResponsiveContainer,
   Tooltip,
-  XAxis,
   YAxis,
 } from 'recharts'
 
@@ -27,6 +28,7 @@ interface DashboardPageProps {
   student: Student
   loggingOut: boolean
   logoutError: string
+  heartbeatError: string
   onLogout: () => void
 }
 
@@ -52,6 +54,16 @@ interface ProjectedPoint {
   x: number
   y: number
   depth: number
+}
+
+const chartSubjectNames: Record<string, string> = {
+  'Introduction aux techniques de collecte de données': 'Collecte de données',
+  'Introduction à la BI/Big Data': 'BI / Big Data',
+  "Introduction à l'apprentissage : Machine learning": 'Machine learning',
+  'Investigation numérique': 'Investigation',
+  'Administration système : Windows et Linux': 'Admin. systèmes',
+  'Développement personnel : Leadership': 'Leadership',
+  'Projet fin de semestre': 'Projet semestre',
 }
 
 function scoreScale(value: string): 10 | 20 {
@@ -323,7 +335,7 @@ function SubjectCard({ subject, notes, saving, onSave }: SubjectCardProps) {
   }
 
   return (
-    <article className="subject-card">
+    <article className="subject-card" id={`subject-${subject.id}`}>
       <header className="subject-header">
         <div>
           <h3>{subject.name}</h3>
@@ -447,12 +459,21 @@ function SubjectCard({ subject, notes, saving, onSave }: SubjectCardProps) {
   )
 }
 
-function DashboardPage({ student, loggingOut, logoutError, onLogout }: DashboardPageProps) {
+function DashboardPage({
+  student,
+  loggingOut,
+  logoutError,
+  heartbeatError,
+  onLogout,
+}: DashboardPageProps) {
   const [dashboard, setDashboard] = useState<GradeDashboard | null>(null)
   const [notes, setNotes] = useState<NoteRecord[]>([])
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const [searchQuery, setSearchQuery] = useState('')
+  const [submittedSearch, setSubmittedSearch] = useState('')
+  const [searchRequest, setSearchRequest] = useState(0)
 
   async function refreshDashboard() {
     const [nextDashboard, nextNotes] = await Promise.all([
@@ -521,7 +542,21 @@ function DashboardPage({ student, loggingOut, logoutError, onLogout }: Dashboard
     }),
   })) ?? []
   const average = dashboard?.general_average ?? null
-  const visibleErrors = [...new Set([logoutError, error].filter(Boolean))]
+  const visibleErrors = [...new Set([logoutError, heartbeatError, error].filter(Boolean))]
+  const normalizedSearch = submittedSearch.trim().toLocaleLowerCase('fr-FR')
+  const filteredSubjects = dashboard?.subjects.filter((subject) =>
+    subject.name.toLocaleLowerCase('fr-FR').includes(normalizedSearch),
+  ) ?? []
+
+  useEffect(() => {
+    if (!normalizedSearch) return
+    const subject = dashboard?.subjects.find((item) =>
+      item.name.toLocaleLowerCase('fr-FR').includes(normalizedSearch),
+    )
+    if (subject) {
+      document.getElementById(`subject-${subject.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }
+  }, [dashboard, normalizedSearch, searchRequest])
 
   return (
     <main className="dashboard-page">
@@ -532,10 +567,36 @@ function DashboardPage({ student, loggingOut, logoutError, onLogout }: Dashboard
             <h1>Hey ça dit quoi ? 👋</h1>
             <p className="dashboard-email">{student.email}</p>
           </div>
-          <button className="secondary-button logout-button" type="button" onClick={onLogout} disabled={loggingOut || saving}>
-            <LogOut size={17} aria-hidden="true" />
-            {loggingOut ? 'Déconnexion…' : 'Déconnexion'}
-          </button>
+          <div className="dashboard-actions">
+            <form
+              className="subject-search-form"
+              onSubmit={(event) => {
+                event.preventDefault()
+                setSubmittedSearch(searchQuery.trim())
+                setSearchRequest((request) => request + 1)
+              }}
+            >
+              <input
+                type="search"
+                aria-label="Rechercher une matière"
+                placeholder="entrez le nom d'une matière"
+                value={searchQuery}
+                onChange={(event) => {
+                  const query = event.target.value
+                  setSearchQuery(query)
+                  if (!query.trim()) setSubmittedSearch('')
+                }}
+              />
+              <button className="primary-button subject-search-button" type="submit" aria-label="Rechercher">
+                <Search size={17} aria-hidden="true" />
+                <span className="search-button-label">Rechercher</span>
+              </button>
+            </form>
+            <button className="secondary-button logout-button" type="button" onClick={onLogout} disabled={loggingOut || saving}>
+              <LogOut size={17} aria-hidden="true" />
+              {loggingOut ? 'Déconnexion…' : 'Déconnexion'}
+            </button>
+          </div>
         </div>
 
         {visibleErrors.map((message) => (
@@ -576,13 +637,15 @@ function DashboardPage({ student, loggingOut, logoutError, onLogout }: Dashboard
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={dashboard.subjects.map((subject) => ({
                       name: subject.name,
+                      chartName: chartSubjectNames[subject.name] ?? subject.name,
                       moyenne: subject.average,
                     }))} margin={{ top: 8, right: 12, left: -18, bottom: 4 }}>
                       <CartesianGrid stroke="var(--chart-grid)" vertical={false} />
-                      <XAxis dataKey="name" tick={{ fill: 'var(--text-muted)', fontSize: 12 }} axisLine={false} tickLine={false} />
                       <YAxis domain={[0, 20]} tick={{ fill: 'var(--text-muted)', fontSize: 12 }} axisLine={false} tickLine={false} />
                       <Tooltip formatter={(value) => [`${formatScore(Number(value))} / 20`, 'Moyenne']} />
-                      <Bar dataKey="moyenne" fill="var(--blue)" radius={[6, 6, 0, 0]} maxBarSize={56} />
+                      <Bar dataKey="moyenne" fill="var(--blue)" radius={[6, 6, 0, 0]} maxBarSize={56}>
+                        <LabelList dataKey="chartName" position="inside" angle={-90} fill="#ffffff" fontSize={9} />
+                      </Bar>
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
@@ -615,7 +678,7 @@ function DashboardPage({ student, loggingOut, logoutError, onLogout }: Dashboard
             </div>
 
             <section className="subjects-grid" aria-label="Notes par matière">
-              {dashboard.subjects.map((subject) => (
+              {filteredSubjects.map((subject) => (
                 <SubjectCard
                   key={subject.id}
                   subject={subject}
@@ -624,6 +687,9 @@ function DashboardPage({ student, loggingOut, logoutError, onLogout }: Dashboard
                   onSave={saveNote}
                 />
               ))}
+              {filteredSubjects.length === 0 && (
+                <p className="subject-search-empty">Aucune matière trouvée.</p>
+              )}
             </section>
           </>
         ) : (
@@ -632,6 +698,7 @@ function DashboardPage({ student, loggingOut, logoutError, onLogout }: Dashboard
           </div>
         )}
       </div>
+      <GradeCalculatorChat />
     </main>
   )
 }

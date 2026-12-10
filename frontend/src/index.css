@@ -8,6 +8,7 @@
   --border: #e4e8f0;
   --focus: #3158f5;
   --button-text: #ffffff;
+  --card-surface: #f0f2f5;
   --score-acceptable: #916207;
   --score-excellent: #2445e8;
   --score-good: #087451;
@@ -36,6 +37,7 @@
   --border: #29334b;
   --focus: #91a6ff;
   --button-text: #101727;
+  --card-surface: #171f31;
   --score-acceptable: #f0c05e;
   --score-excellent: #a7b8ff;
   --score-good: #5fd6ad;

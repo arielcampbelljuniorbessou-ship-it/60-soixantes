@@ -1,7 +1,8 @@
 import { lazy, Suspense, useEffect, useState, type FormEvent } from 'react'
-import { motion, useReducedMotion } from 'framer-motion'
 import { ArrowRight, BookOpenCheck, LogOut } from 'lucide-react'
 
+import { useHeartbeat } from '../hooks/useHeartbeat'
+import { usePushSubscription } from '../hooks/usePushSubscription'
 import {
   ApiError,
   fetchAuthChoices,
@@ -16,6 +17,7 @@ import {
 type Mode = 'login' | 'register'
 
 const DashboardPage = lazy(() => import('./DashboardPage'))
+const PlanningPage = lazy(() => import('./PlanningPage'))
 
 function errorMessage(error: unknown): string {
   if (error instanceof ApiError) {
@@ -28,8 +30,12 @@ function errorMessage(error: unknown): string {
 }
 
 function AuthPage() {
+  const [currentPath, setCurrentPath] = useState(() => window.location.pathname)
   const [mode, setMode] = useState<Mode>('login')
   const [choices, setChoices] = useState<AuthChoices | null>(null)
+  const [choicesLoading, setChoicesLoading] = useState(false)
+  const [choicesLoadError, setChoicesLoadError] = useState('')
+  const [choicesRetry, setChoicesRetry] = useState(0)
   const [student, setStudent] = useState<Student | null>(null)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -38,22 +44,30 @@ function AuthPage() {
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
-  const reduceMotion = useReducedMotion()
+  const heartbeat = useHeartbeat(Boolean(student))
+  const pushSubscription = usePushSubscription()
+
+  useEffect(() => {
+    const handlePopState = () => setCurrentPath(window.location.pathname)
+    window.addEventListener('popstate', handlePopState)
+    return () => window.removeEventListener('popstate', handlePopState)
+  }, [])
+
+  function navigate(path: string) {
+    if (window.location.pathname !== path) {
+      window.history.pushState(null, '', path)
+    }
+    setCurrentPath(path)
+  }
 
   useEffect(() => {
     let active = true
 
     async function loadAuthPage() {
       try {
-        const [authChoices, currentStudent] = await Promise.all([
-          fetchAuthChoices(),
-          fetchCurrentStudent(),
-        ])
+        const currentStudent = await fetchCurrentStudent()
         if (active) {
-          setChoices(authChoices)
           setStudent(currentStudent)
-          setFiliere(authChoices.filieres[0]?.id ?? '')
-          setPromo(authChoices.promos[0]?.id ?? '')
         }
       } catch (loadError) {
         if (active) {
@@ -71,6 +85,32 @@ function AuthPage() {
       active = false
     }
   }, [])
+
+  useEffect(() => {
+    if (mode !== 'register' || choices !== null) return
+
+    let active = true
+
+    async function loadRegistrationChoices() {
+      try {
+        const availableChoices = await fetchAuthChoices()
+        if (active) {
+          setChoices(availableChoices)
+          setFiliere(availableChoices.filieres[0]?.id ?? '')
+          setPromo(availableChoices.promos[0]?.id ?? '')
+        }
+      } catch (loadError) {
+        if (active) setChoicesLoadError(errorMessage(loadError))
+      } finally {
+        if (active) setChoicesLoading(false)
+      }
+    }
+
+    void loadRegistrationChoices()
+    return () => {
+      active = false
+    }
+  }, [choices, choicesRetry, mode])
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -94,9 +134,11 @@ function AuthPage() {
     setError('')
     setSubmitting(true)
     try {
+      await pushSubscription.unsubscribe()
       await logout()
       setStudent(null)
       setMode('login')
+      navigate('/')
     } catch (logoutError) {
       setError(errorMessage(logoutError))
     } finally {
@@ -108,12 +150,29 @@ function AuthPage() {
     && (!choices || choices.filieres.length === 0 || choices.promos.length === 0)
 
   if (!loading && student) {
+    if (currentPath.replace(/\/+$/, '') === '/planning') {
+      return (
+        <Suspense fallback={<main className="dashboard-page"><div className="dashboard-loading" role="status">Chargement du planning…</div></main>}>
+          <PlanningPage
+            student={student}
+            loggingOut={submitting || pushSubscription.busy}
+            logoutError={error}
+            heartbeatError={heartbeat.error}
+            pushSubscription={pushSubscription}
+            onNavigateBack={() => navigate('/')}
+            onLogout={() => void handleLogout()}
+          />
+        </Suspense>
+      )
+    }
+
     return (
       <Suspense fallback={<main className="dashboard-page"><div className="dashboard-loading" role="status">Chargement du tableau de bord…</div></main>}>
         <DashboardPage
           student={student}
-          loggingOut={submitting}
+          loggingOut={submitting || pushSubscription.busy}
           logoutError={error}
+          heartbeatError={heartbeat.error}
           onLogout={() => void handleLogout()}
         />
       </Suspense>
@@ -122,13 +181,7 @@ function AuthPage() {
 
   return (
     <main className="auth-page">
-      <motion.section
-        className="auth-card"
-        initial={reduceMotion ? false : { opacity: 0, y: 12 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.35, ease: 'easeOut' }}
-        aria-labelledby="auth-title"
-      >
+      <section className="auth-card" aria-labelledby="auth-title">
         <div className="auth-heading">
           <span className="auth-icon" aria-hidden="true">
             <BookOpenCheck size={22} />
@@ -185,6 +238,10 @@ function AuthPage() {
                 onClick={() => {
                   setMode('register')
                   setError('')
+                  if (choices === null) {
+                    setChoicesLoading(true)
+                    setChoicesLoadError('')
+                  }
                 }}
               >
                 Inscription
@@ -258,6 +315,25 @@ function AuthPage() {
                 </div>
               )}
 
+              {mode === 'register' && choicesLoading && (
+                <p className="auth-status" role="status">Chargement des filières et promotions…</p>
+              )}
+              {mode === 'register' && choicesLoadError && (
+                <>
+                  <p className="form-error" role="alert">{choicesLoadError}</p>
+                  <button
+                    className="secondary-button"
+                    type="button"
+                    onClick={() => {
+                      setChoicesLoading(true)
+                      setChoicesLoadError('')
+                      setChoicesRetry((attempt) => attempt + 1)
+                    }}
+                  >
+                    Réessayer
+                  </button>
+                </>
+              )}
               {error && <p className="form-error" role="alert">{error}</p>}
               {mode === 'register' && choices && noRegistrationChoices && (
                 <p className="form-error" role="alert">
@@ -268,7 +344,11 @@ function AuthPage() {
               <button
                 className="primary-button"
                 type="submit"
-                disabled={loading || submitting || noRegistrationChoices}
+                disabled={
+                  loading
+                  || submitting
+                  || (mode === 'register' && (choicesLoading || choices === null || noRegistrationChoices))
+                }
               >
                 {submitting
                   ? 'Veuillez patienter…'
@@ -284,7 +364,7 @@ function AuthPage() {
             </p>
           </>
         )}
-      </motion.section>
+      </section>
     </main>
   )
 }

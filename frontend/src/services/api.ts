@@ -39,6 +39,12 @@ export interface GradeSubject {
   average: number | null
 }
 
+export interface StudySubject {
+  id: string
+  name: string
+  coefficient: number
+}
+
 export interface AverageSnapshot {
   id: string
   average: number | null
@@ -57,6 +63,37 @@ export interface NoteInput {
   type: 'CC' | 'EXAMEN'
   value: number
   scale: 10 | 20
+}
+
+export interface StudySlot {
+  id: number
+  matiere: string
+  weekday: number
+  start_minute: number
+  duration_minutes: number
+  created_at: string
+  updated_at: string
+}
+
+export interface StudySlotInput {
+  matiere: string
+  weekday: number
+  start_minute: number
+  duration_minutes: number
+}
+
+export interface ReminderSettings {
+  enabled: boolean
+  minutes_before: 5 | 10 | 15 | 30 | 60
+  timezone: string
+}
+
+export interface PushSubscriptionPayload {
+  endpoint: string
+  keys: {
+    p256dh: string
+    auth: string
+  }
 }
 
 export class ApiError extends Error {
@@ -114,6 +151,10 @@ function messageFromPayload(payload: unknown): string | null {
 }
 
 async function parseResponse<T>(response: Response): Promise<T> {
+  if (response.status === 204) {
+    return undefined as T
+  }
+
   let payload: unknown
   try {
     payload = await response.json()
@@ -189,6 +230,75 @@ export async function updateNote(id: string, note: NoteInput): Promise<NoteRecor
     method: 'PATCH',
     body: JSON.stringify(note),
   })
+}
+
+export async function fetchStudySlots(): Promise<StudySlot[]> {
+  return request<StudySlot[]>('/api/planning/slots/')
+}
+
+export async function fetchStudySubjects(): Promise<StudySubject[]> {
+  return request<StudySubject[]>('/api/academics/subjects/')
+}
+
+export async function createStudySlot(slot: StudySlotInput): Promise<StudySlot> {
+  return request<StudySlot>('/api/planning/slots/', {
+    method: 'POST',
+    body: JSON.stringify(slot),
+  })
+}
+
+export async function updateStudySlot(
+  id: number,
+  slot: Partial<StudySlotInput>,
+): Promise<StudySlot> {
+  return request<StudySlot>(`/api/planning/slots/${encodeURIComponent(id)}/`, {
+    method: 'PATCH',
+    body: JSON.stringify(slot),
+  })
+}
+
+export async function deleteStudySlot(id: number): Promise<void> {
+  await request<void>(`/api/planning/slots/${encodeURIComponent(id)}/`, {
+    method: 'DELETE',
+  })
+}
+
+export async function fetchReminderSettings(): Promise<ReminderSettings> {
+  return request<ReminderSettings>('/api/planning/reminder-settings/')
+}
+
+export async function updateReminderSettings(
+  settings: ReminderSettings,
+): Promise<ReminderSettings> {
+  return request<ReminderSettings>('/api/planning/reminder-settings/', {
+    method: 'PUT',
+    body: JSON.stringify(settings),
+  })
+}
+
+export async function fetchVapidPublicKey(): Promise<string> {
+  const response = await request<{ public_key: string }>('/api/planning/push/public-key/')
+  return response.public_key
+}
+
+export async function subscribePushSubscription(
+  subscription: PushSubscriptionPayload,
+): Promise<void> {
+  await request<{ detail: string }>('/api/planning/push/subscribe/', {
+    method: 'POST',
+    body: JSON.stringify(subscription),
+  })
+}
+
+export async function unsubscribePushSubscription(endpoint: string): Promise<void> {
+  await request<void>('/api/planning/push/unsubscribe/', {
+    method: 'POST',
+    body: JSON.stringify({ endpoint }),
+  })
+}
+
+export async function sendHeartbeat(): Promise<void> {
+  await request<void>('/api/planning/heartbeat/', { method: 'POST' })
 }
 
 export async function login(email: string, password: string): Promise<Student> {

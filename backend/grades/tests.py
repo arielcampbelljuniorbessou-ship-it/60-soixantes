@@ -19,12 +19,12 @@ class GradeDashboardTests(TestCase):
         cls.matiere_one = Matiere.objects.get(
             filiere=cls.filiere,
             promo=cls.promo,
-            name='Matière 1',
+            name='Langage PHP',
         )
         cls.matiere_two = Matiere.objects.get(
             filiere=cls.filiere,
             promo=cls.promo,
-            name='Matière 2',
+            name='Node.JS',
         )
         cls.student = Student.objects.create_user(
             email='grade-student@example.com',
@@ -47,6 +47,32 @@ class GradeDashboardTests(TestCase):
 
         with self.assertRaises(ValidationError):
             matiere.full_clean()
+
+    def test_seeded_subjects_use_the_credits_from_the_program(self):
+        expected = {
+            'Langage PHP': 3,
+            'Node.JS': 2,
+            'Introduction aux techniques de collecte de données': 3,
+            'Introduction à la BI/Big Data': 3,
+            'Analyse de données': 2,
+            "Introduction à l'apprentissage : Machine learning": 2,
+            'Investigation numérique': 3,
+            'Routage inter VLAN': 2,
+            'Administration système : Windows et Linux': 2,
+            'Fondamentaux UI/UX design': 2,
+            'Anglais technique': 2,
+            'Développement personnel : Leadership': 1,
+            'Gestion de projets': 2,
+            'Projet fin de semestre': 1,
+        }
+        actual = dict(
+            Matiere.objects.filter(
+                filiere=self.filiere,
+                promo=self.promo,
+            ).values_list('name', 'coefficient')
+        )
+
+        self.assertEqual(actual, expected)
 
     def test_dashboard_normalizes_cc_and_applies_fixed_weights(self):
         Note.objects.create(
