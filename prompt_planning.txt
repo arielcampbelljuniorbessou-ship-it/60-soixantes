@@ -1,0 +1,107 @@
+RÔLE
+Tu es un ingénieur logiciel full-stack senior, expert en sécurité applicative, en PWA/Web Push et en design d'interfaces. Tu travailles sur une application EXISTANTE : « 60 » (projet BEMNOTES), qui permet aux étudiants de saisir leurs notes et d'obtenir leurs moyennes. Tu dois y ajouter la fonctionnalité « Programme d'étude personnalisé » en respectant strictement les spécifications ci-dessous. N'ajoute aucune fonctionnalité non demandée. Ne modifie ni les règles métier existantes (moyennes, pondérations 40 % / 60 %), ni la sécurité existante.
+
+0. AVANT TOUTE CHOSE : ANALYSE DU CODE EXISTANT
+Ne devine rien. Lis le projet et identifie : les modèles existants (Utilisateur, Filière, Promo, Matière avec coefficient, Note) et la façon dont un étudiant est relié à sa promo/filière ; la configuration d'authentification (sessions, CSRF, cookies, CORS, CSP, rate limiting) ; les conventions du backend (apps, serializers, views, services) et du frontend (pages, composants, hooks, services API, wrapper de requêtes, gestion du jeton CSRF, thème clair/sombre, composant de toast, routeur, navigation). Réutilise ces conventions et ces composants. Si une information est manquante ou ambiguë, pose-moi la question avant de coder.
+
+1. STACK ET ENVIRONNEMENT (IMPOSÉS)
+- Backend : Python, Django + Django REST Framework. Nouvelle app Django : `planning`. Dépendances à ajouter : `pywebpush` (et `py-vapid` si nécessaire).
+- Frontend : React + Vite + Tailwind CSS, shadcn/ui, Framer Motion, Lucide. Ajouter uniquement `vite-plugin-pwa` (Workbox).
+- Base : PostgreSQL (SQLite autorisé en dev).
+- Windows, VS Code, terminal PowerShell : commandes PowerShell uniquement, jamais Bash. Indique le chemin exact de chaque fichier créé ou modifié.
+- Interface en français.
+
+2. FONCTIONNALITÉ : LE PROGRAMME D'ÉTUDE
+Chaque étudiant crée son programme d'étude hebdomadaire sous forme de tableau : colonnes = jours (lundi à dimanche), lignes = les 24 heures (00:00 à 23:00), contenu = des créneaux d'étude associés à une matière. L'étudiant peut attribuer à une matière autant d'heures qu'il veut (durée libre). Chaque étudiant a son propre programme, invisible aux autres.
+
+2.1 Modèle de données (app `planning`, ORM uniquement)
+- `StudySlot` : user (FK), matiere (FK vers Matière), weekday (entier 0 = lundi … 6 = dimanche), start_minute (entier 0–1439, minutes depuis minuit), duration_minutes (entier), last_notified_date (DateField null : date de la dernière occurrence notifiée), created_at, updated_at.
+  - Contraintes en base (CheckConstraint) : weekday 0–6 ; start_minute 0–1439 ; duration_minutes ≥ 15 ; start_minute + duration_minutes ≤ 1440 (un créneau reste dans une seule journée). Index sur (user, weekday).
+  - Constante de pas configurable `SLOT_STEP_MINUTES = 15` (start_minute et duration_minutes multiples de 15).
+- `ReminderSettings` : user (OneToOne), enabled (bool, défaut False), minutes_before (défaut 10, valeurs autorisées 5, 10, 15, 30, 60), timezone (nom IANA, défaut « Africa/Abidjan », validé avec `zoneinfo`), last_seen (DateTimeField null).
+- `PushSubscription` : user (FK), endpoint (unique, URL https, longueur max 500), p256dh, auth, user_agent (optionnel), created_at. Maximum 5 abonnements par utilisateur.
+- Ne rien enregistrer dans l'admin Django (l'admin est désactivé et doit le rester).
+
+2.2 Règles métier backend (dans un module `services`)
+- La matière d'un créneau doit appartenir à l'espace (filière/promo) de l'étudiant connecté, sinon erreur 400.
+- Pas de chevauchement entre deux créneaux du même étudiant le même jour (validation serveur à la création ET à la modification, dans une transaction atomique).
+- Validation serveur de tous les champs (bornes, pas de 15 min, fuseau valide). Messages d'erreur en français, clairs.
+
+2.3 API REST (SessionAuthentication, IsAuthenticated, CSRF obligatoire sur les écritures)
+- `GET/POST /api/planning/slots/` ; `GET/PATCH/DELETE /api/planning/slots/<id>/` : queryset TOUJOURS filtré sur `request.user` ; ressource d'un autre utilisateur = 404 (anti-IDOR).
+- `GET/PUT /api/planning/reminder-settings/` : enabled, minutes_before, timezone.
+- `GET /api/planning/push/public-key/` : renvoie la clé publique VAPID.
+- `POST /api/planning/push/subscribe/` : enregistre ou met à jour (par endpoint) l'abonnement de l'utilisateur connecté ; si l'endpoint existe déjà pour un autre utilisateur, il est réattribué à l'utilisateur courant.
+- `POST /api/planning/push/unsubscribe/` : supprime l'abonnement de l'utilisateur connecté (par endpoint).
+- `POST /api/planning/heartbeat/` : met à jour `last_seen` de l'utilisateur.
+- Rate limiting DRF (throttles par scope) sur le heartbeat, la souscription et l'écriture des créneaux.
+
+3. RAPPELS : WEB PUSH + COMMANDE PLANIFIÉE
+3.1 Configuration
+- Variables d'environnement (.env hors Git, ajouter les clés vides dans `.env.example`) : `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_ADMIN_EMAIL` (format `mailto:...`). Paramètres Django : `REMINDER_ACTIVE_WINDOW_SECONDS = 90`.
+- Commande `python manage.py generate_vapid_keys` qui affiche une paire de clés VAPID prête à coller dans le .env.
+
+3.2 Commande `python manage.py send_reminders` (exécutée chaque minute)
+Pour chaque utilisateur avec `enabled=True` et au moins un abonnement :
+- Calcule l'heure locale selon son fuseau. Pour chaque créneau, détermine sa prochaine occurrence (en tenant compte du passage de semaine). Si `maintenant >= début - minutes_before` ET `maintenant < début` ET `last_notified_date != date de l'occurrence`, alors le créneau est à notifier (fenêtre, pas minute exacte : robuste si une exécution est manquée).
+- N'envoie PAS de push si `last_seen` date de moins de `REMINDER_ACTIVE_WINDOW_SECONDS` (l'étudiant utilise l'appli : le toast local s'en charge). Dans ce cas ne marque rien : il pourra être notifié plus tard dans la fenêtre.
+- Anti-doublon atomique : réserve l'occurrence avec `StudySlot.objects.filter(pk=...).exclude(last_notified_date=date).update(last_notified_date=date)` et n'envoie que si 1 ligne est modifiée.
+- Envoi via `pywebpush` avec les claims VAPID. Charge utile JSON neutre : `{title: "Heure d'étude", body: "<Matière> dans <n> min (HH:MM–HH:MM)", url: "/planning", tag: "slot-<id>-<date>"}`. Aucune autre donnée.
+- Réponse 404/410 du service push : supprime l'abonnement. Autres erreurs : journalise sans exposer de secret, continue.
+- Optimise les requêtes (`select_related`, pas de requêtes dans les boucles inutiles), ORM uniquement.
+- Documente la planification : (a) dev Windows : boucle PowerShell `while ($true) { python manage.py send_reminders; Start-Sleep -Seconds 60 }` et tâche planifiée Windows ; (b) production : cron toutes les minutes (`* * * * *`), à adapter à l'hébergeur.
+
+4. FRONTEND
+4.1 Page `/planning` (route protégée, entrée de navigation avec icône Lucide `CalendarDays`)
+- Desktop (≥ md) : grille CSS 7 colonnes × 24 lignes avec en-tête des jours (lundi à dimanche) et colonne des heures 00:00–23:00. Les créneaux sont des blocs positionnés selon `start_minute` et `duration_minutes`, qui s'étendent sur plusieurs lignes. Une couleur par matière (palette accessible, texte lisible) et le nom de la matière dans le bloc. Défilement vertical, positionné par défaut sur 06:00.
+- Mobile (< md) : onglets Lun–Dim ; liste verticale des heures du jour sélectionné avec ses blocs.
+- Clic sur une plage vide : ouvre le dialogue de création prérempli (jour et heure). Clic sur un bloc : édition ou suppression (avec confirmation).
+- Dialogue (shadcn Dialog) : matière (Select, limité aux matières de l'étudiant), jour, heure de début, durée (heures + minutes). Validation côté client identique au serveur (bornes, pas de 15 min, chevauchement, fin ≤ 24:00) ; erreurs serveur affichées clairement.
+- Légende avec le total d'heures hebdomadaires par matière (calculé côté client à partir des créneaux).
+- États de chargement, erreurs, confirmations (toasts). Animations Framer Motion sobres (apparition des blocs et des cartes). Mode sombre/clair, mobile first. Accessibilité : blocs en `button` avec `aria-label` complet (ex. « Mathématiques, lundi de 18:00 à 19:30 »), navigation clavier, focus visible, contrastes suffisants.
+- Aucun `dangerouslySetInnerHTML`.
+
+4.2 Carte « Rappels » (sur la page planning)
+- Interrupteur d'activation, choix de « minutes avant » (5/10/15/30/60), fuseau détecté via `Intl.DateTimeFormat().resolvedOptions().timeZone` et envoyé au serveur.
+- Bouton « Activer les notifications » : demande la permission au navigateur (uniquement sur clic), s'abonne via `PushManager.subscribe` avec la clé publique VAPID (récupérée par l'API), puis envoie l'abonnement au serveur.
+- Messages explicites selon l'état : non supporté, permission refusée (comment la réactiver), iPhone/iPad (« Ajoutez l'appli à l'écran d'accueil pour recevoir les notifications »), succès.
+- Au déconnexion, appeler `unsubscribe` pour l'appareil courant (évite des notifications sur un ordinateur partagé). Intègre cet appel dans le flux de déconnexion existant avec une modification minimale.
+
+4.3 Hooks et services (conventions existantes)
+- `useStudySlots` (CRUD), `useReminderSettings`, `usePushSubscription`.
+- `useHeartbeat` : POST toutes les 30 s uniquement quand `document.visibilityState === 'visible'`, et à chaque retour de visibilité.
+- `useLocalReminders` : quand la page est ouverte et visible, vérifie toutes les 15 s si un créneau démarre dans `minutes_before` minutes et affiche un toast (une seule fois par occurrence). Utiliser un intervalle et non un long `setTimeout`.
+- Toutes les requêtes passent par le wrapper existant (cookies de session, en-tête CSRF).
+
+5. PWA ET SERVICE WORKER
+- `vite-plugin-pwa`, stratégie `injectManifest`, fichier `src/sw.js`, scope `/`, `devOptions.enabled` pour tester en local (localhost autorisé sans HTTPS).
+- Manifest : name « 60 », short_name « 60 », display standalone, theme_color = bleu du logo, background clair, langue `fr`, icônes 192 et 512 (dont maskable) dans `public/icons/` (crée des icônes à partir du logo ; indique-moi sinon où placer les miennes).
+- `sw.js` : précache des fichiers statiques uniquement. INTERDIT de mettre en cache les réponses `/api/` (données personnelles). Gestionnaire `push` : `showNotification` avec titre, corps, icône, `tag` et `data.url`. Gestionnaire `notificationclick` : ferme la notification, met au premier plan une fenêtre existante ou ouvre l'URL ; n'accepte que des URL de même origine.
+- Adapter la CSP existante : `worker-src 'self'` et `manifest-src 'self'`, sans affaiblir le reste.
+
+6. SÉCURITÉ (OBLIGATOIRE, SANS EXCEPTION)
+- Authentification par session Django uniquement ; jamais de JWT ni de jeton dans localStorage/sessionStorage.
+- CSRF sur toutes les écritures (POST/PUT/PATCH/DELETE), y compris heartbeat, subscribe et unsubscribe.
+- Chaque endpoint filtre sur `request.user` ; vérification de propriété sur chaque ressource (404 si autre propriétaire).
+- ORM uniquement, aucune requête brute. Entrées validées côté serveur. Pas d'aucun espace ni route « admin ».
+- Clé privée VAPID jamais exposée au frontend ni au dépôt Git ; DEBUG désactivé en production ; en-têtes de sécurité et CORS existants conservés.
+- Contenu des notifications neutre, sans donnée sensible.
+
+7. TESTS (Django, sans nouvelle dépendance lourde)
+- Modèles et contraintes : bornes, fin ≤ 24:00, pas de 15 min.
+- Chevauchement refusé (création et modification) ; matière hors espace de l'étudiant refusée.
+- IDOR : l'utilisateur A ne peut ni lire, ni modifier, ni supprimer les créneaux ou abonnements de B (404). Écriture sans CSRF refusée. Accès non authentifié refusé.
+- `send_reminders` avec `webpush` simulé (mock) et temps simulé : notification dans la fenêtre, aucune notification hors fenêtre, aucun doublon à la 2e exécution, aucun envoi si `last_seen` est récent, suppression de l'abonnement sur 410, passage de minuit et de semaine.
+
+8. HORS PÉRIMÈTRE (NE PAS IMPLÉMENTER)
+Génération automatique de planning, objectifs d'heures, partage ou chat, notifications par e-mail ou SMS, nouveaux programmes ou promos, toute modification du calcul des moyennes.
+
+9. MÉTHODE DE TRAVAIL
+- Commence par l'analyse du code existant (section 0) : résume-moi ce que tu as trouvé, propose la liste des fichiers à créer/modifier, puis ATTENDS MA VALIDATION.
+- Ensuite UNE seule étape à la fois, puis attends ma confirmation. Ordre : (1) modèles + migrations ; (2) services + serializers (validation, chevauchement) ; (3) vues, URLs, throttles ; (4) tests backend ; (5) configuration VAPID + service d'envoi push + commande `generate_vapid_keys` ; (6) commande `send_reminders` + documentation de planification ; (7) PWA, manifest, service worker, CSP ; (8) services API et hooks frontend ; (9) page `/planning`, grille, dialogue, vue mobile ; (10) carte Rappels, heartbeat, toasts locaux, désabonnement à la déconnexion ; (11) instructions d'installation et checklist de sécurité.
+- Pour chaque étape : explique d'abord le pourquoi, donne le chemin exact de chaque fichier créé ou modifié, puis le code complet. Commandes en PowerShell uniquement.
+- Termine par les instructions d'installation (dépendances, migrations, génération des clés VAPID, lancement de la commande planifiée) et une checklist de sécurité vérifiant chaque point de la section 6.
+
+CONTRAINTES STRICTES
+- Respecte à la lettre cette spécification. Ne déroge à aucune règle de sécurité, même pour simplifier le code.
+- Code propre, commenté, cohérent avec l'existant. Si une information manque ou est ambiguë, pose-moi la question avant de coder.

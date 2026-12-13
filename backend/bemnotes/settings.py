@@ -60,6 +60,12 @@ ALLOWED_HOSTS = env_list(
     'DJANGO_ALLOWED_HOSTS',
     default='' if IS_PRODUCTION else '127.0.0.1,localhost',
 )
+
+vercel_url = os.getenv('VERCEL_URL')
+
+if vercel_url and vercel_url not in ALLOWED_HOSTS:
+    ALLOWED_HOSTS.append(vercel_url)
+    
 if IS_PRODUCTION and not ALLOWED_HOSTS:
     raise ImproperlyConfigured('Configurez DJANGO_ALLOWED_HOSTS en production.')
 

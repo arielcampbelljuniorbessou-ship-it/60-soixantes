@@ -1,0 +1,56 @@
+CONTEXTE
+Je veux ajouter un "chatbot" de calcul de moyennes, 100 % gratuit : AUCUN appel API, AUCUN LLM, AUCUN service payant. Le bot est une interface de chat pilotée par du code déterministe (conversation guidée + petit analyseur de texte). Adapte-le a la stack du projet : mets la logique de calcul dans un module pur sans dépendance (Python), et l'interface de chat dans un composant du framework existant. Ne change pas le reste de l'application.
+
+OBJECTIF
+L'étudiant donne ses notes actuelles et une moyenne cible. Le bot calcule la note à obtenir au prochain devoir ou au prochain examen pour atteindre cette cible.
+Exemple : "J'ai 14,25 de moyenne en CC (3 notes), 17 à l'examen. Combien au prochain CC pour avoir 16 ?" → réponse 15,25.
+
+RÈGLES DE CALCUL (barème /20, valeurs par défaut modifiables)
+- Poids : contrôle continu (CC) = 0,4 ; examens (EX) = 0,6.
+- Une note = [valeur, coefficient]. Coefficient par défaut = 1.
+- Moyenne d'une catégorie = somme(note × coef) / somme(coef).
+- Moyenne finale = 0,4 × moyenne(CC) + 0,6 × moyenne(EX).
+- Fonction principale : noteRequise({ cible, cc, ex, prochaine: "cc"|"ex", coefProchain = 1, wCC = 0.4, wEX = 0.6, bareme = 20 })
+  * catégorie_cible = cc si prochaine = "cc", sinon ex ; l'autre catégorie = "autre".
+  * Si la liste "autre" est vide → erreur explicite : "Il manque les notes de l'autre catégorie".
+  * m = (cible − w_autre × moyenne(autre)) / w_cible
+  * S = somme des coefs de catégorie_cible ; P = somme(note × coef) de catégorie_cible
+  * x = (m × (S + coefProchain) − P) / coefProchain
+  * Retourner { noteRequise: x arrondi à 2 décimales, faisable: 0 <= x <= bareme, dejaAtteint: x < 0 }
+- Si l'utilisateur ne connaît que la moyenne d'une catégorie sur n notes, la représenter par n notes [moyenne, 1].
+- Si x > bareme : dire que la cible est inatteignable et afficher la moyenne maximale possible (en mettant bareme au prochain devoir).
+- Si x < 0 : dire que la cible est déjà atteinte quelle que soit la note.
+- Précision : arrondir uniquement à l'affichage, comparer avec une tolérance de 1e-9, accepter la virgule décimale ("14,25" = 14.25), valider que 0 <= note <= bareme et coef > 0.
+
+COMPORTEMENT DU CHAT (sans IA)
+1. Conversation guidée avec boutons de réponse rapide + saisie libre. Questions dans cet ordre, une à la fois, en sautant celles dont la réponse est déjà connue :
+   a) Moyenne cible ?
+   b) Notes de CC : liste de notes ("12, 15, 9") ou "moyenne X sur n notes". Coefficients optionnels ("12 coef 2").
+   c) Notes d'examen : même format.
+   d) Le prochain devoir est un CC(sur 10 ou 20) ou un examen ? Quel coefficient ?
+   e) Poids CC/EX (par défaut 40 % / 60 %).
+2. Raccourci : un analyseur par expressions régulières lit une phrase libre en français ("moyenne 14,25 en cc sur 3 notes", "17 à l'examen", "je veux 16", "prochain examen") et pré-remplit les champs trouvés. Il ne devine jamais : pour toute donnée ambiguë ou manquante (ex. une seule "moyenne" sans catégorie ni nombre de notes), il pose une question courte.
+3. Avant de calculer, afficher un récapitulatif ("Je comprends : CC = 3 notes de 14,25 ; EX = 17 ; cible = 16 ; prochain = CC coef 1") avec boutons "Confirmer" / "Corriger".
+4. Après calcul, afficher : la note requise, la vérification (nouvelle moyenne CC/EX et moyenne finale obtenue), et les cas faisable / déjà atteint / inatteignable.
+5. Boutons "Nouveau calcul" et "Retour".
+6. Interface en français, responsive, accessible (labels, focus clavier), historique de messages conservé côté client uniquement.
+
+STRUCTURE DES FICHIERS (adapter aux conventions du projet)
+- calculs (module pur, sans dépendance, sans I/O)
+- parseur (analyseur de texte français, pur et testable)
+- composant/page de chat
+- tests unitaires
+
+TESTS UNITAIRES OBLIGATOIRES (framework de test déjà présent dans le projet, sinon le standard du langage)
+1. cc=[[14.25,1],[14.25,1],[14.25,1]], ex=[[17,1]], cible=16, prochaine="cc", coef=1 → 15.25, faisable.
+2. cc=[[14.25,1],[14.25,1],[14.25,1]], ex=[[12,1]], cible=16, prochaine="ex", coef=1 → 22.33, faisable=false.
+3. cc=[[18,1]], ex=[[18,1]], cible=10, prochaine="cc" → dejaAtteint=true.
+4. cc=[[10,2],[14,1]], ex=[[15,1]], cible=14, prochaine="cc", coef=1 → 16.
+5. ex=[] avec prochaine="cc" → erreur "notes manquantes".
+6. Entrées "14,25" et "14.25" donnent le même résultat ; note 25 sur 20 ou coef 0 rejetés.
+7. Pour chaque test : recalculer la moyenne finale avec la note trouvée et vérifier qu'elle vaut la cible (tolérance 0,01).
+
+CONTRAINTES
+- Aucune clé API, aucune requête réseau, aucun nouveau service payant. Dépendances nouvelles : zéro, ou seulement des paquets gratuits indispensables.
+- Code commenté, simple, sans sur-ingénierie.
+- À la fin : lister les fichiers créés/modifiés, expliquer comment lancer les tests et comment ouvrir le chat dans l'application.

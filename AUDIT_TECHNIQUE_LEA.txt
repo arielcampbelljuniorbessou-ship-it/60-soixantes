@@ -1,0 +1,114 @@
+AUDIT TECHNIQUE:
+
+
+1)Le rôle geologue_chef est utilisé partout mais absent de la migration Supabase
+
+2)Définition applicative : team route
+CHECK SQL n’autorisant que quatre rôles : migration
+Même omission dans le trigger d’authentification : migration
+Résultat : une création ou une synchronisation avec geologue_chef peut échouer ou être transformée en geologue_terrain.
+
+3)Fallback RBAC attribuant admin_siege en cas d’absence de profil
+
+4)Fonction de rôle courant
+Pour un utilisateur anonyme ou inconnu dont les claims ne contiennent pas de rôle, la fonction renvoie admin_siege. Cette valeur par défaut est particulièrement risquée.
+
+5)Toutes les API métier sont accessibles sans authentification serveur vérifiée
+
+Exemple : réinitialisation globale à records route
+Suppression de toutes les fiches : records route
+Validation de laboratoire : records route
+La décision d’autoriser une action repose principalement sur le navigateur, sans session Supabase vérifiée côté API.
+
+6)Mots de passe stockés en clair et exposés aux clients
+
+Champ password_hint : team route
+Mot de passe enregistré directement dans le profil : team route
+Comparaison côté PWA : login PWA
+Mot de passe Maelye codé en dur côté interface : login page
+Ce mécanisme ne constitue pas une authentification sécurisée.
+
+7)Anonymat insuffisant des profils équipe
+
+La politique SQL autorise tout le monde à lire public.profiles : migration
+Les e-mails, matricules, affectations et superviseurs sont potentiellement publics.
+
+8)RLS incomplets pour records et receipts
+
+RLS est activée sur ces tables : migration
+Les politiques détaillées présentes concernent surtout samples et profiles.
+Sans politiques explicites pour ces tables, les opérations applicatives peuvent être bloquées ou avoir un comportement différent selon l’utilisateur.
+
+9)Incohérences de persistance
+Les caches serveur utilisent le dossier système temporaire
+
+Fichiers temporaires pour les records : records route
+Même mécanisme dans /api/sync : sync route
+Sur Vercel ou plusieurs instances, ces fichiers sont éphémères et ne garantissent ni persistance ni synchronisation entre instances.
+
+10)Ordre de lecture ambigu
+
+Les fichiers temporaires sont lus avant les fichiers persistants du projet.
+Après un déploiement ou un changement d’instance, un ancien cache local peut continuer à être utilisé.
+Les données locales ne sont pas une source d’autorité cohérente
+
+Les API enregistrent dans IndexedDB/localStorage côté navigateur.
+Puis elles dupliquent les données dans /tmp, Supabase samples, records, receipts et receipts_journal.
+Plusieurs sources peuvent contenir des états divergents sans résolution déterministe complète.
+
+11)Mécanismes temporaires de reset et de filtrage
+
+Un marqueur de reset codé en dur est utilisé avec une date de coupure fixe : records route
+Le même mécanisme existe dans /api/sync.
+Cela ressemble à un nettoyage de démonstration permanent plutôt qu’à une politique de données explicitement conçue.
+
+12)Incohérences fonctionnelles et métier
+Gagnoa est décrite avec une substance différente selon les modules
+
+Les données factices indiquent du manganèse : mock data
+Le schéma officiel indique or et bismuth pour PR962/PR964 : geological schema
+Le dossier mélange données factices et données présentées comme opérationnelles
+
+mockData.ts est explicitement factice : mock data
+Les images utilisent placehold.co : mock data
+Certains événements sont datés et formulés comme des faits récents.
+
+13)Deux serveurs HTTP proposent des API /api/sync incompatibles
+
+Serveur autonome Next.js dans app/api/sync/route.ts.
+Serveur Node indépendant avec CORS global : local server.
+Les deux implementations peuvent répondre différemment et utilisent des schémas de stockage distincts.
+
+Le serveur PWA local écoute par défaut sur le port 3000
+
+server.js
+Il peut entrer en conflit avec npm run dev ou la plateforme Next.js.
+
+13)La documentation technique contient des composants non vérifiables ou absents
+
+MicroSD, Bluetooth P2P, OCR, Sentinel-2 et encryption sont annoncés dans documentation README.
+L’implémentation observée ne permet pas d’établir une implémentation complète de toutes ces garanties.
+Configuration et qualité
+Clé Supabase publique présente en fallback dans le code Supabase client. L’URL et la clé correspondent aussi au fichier .env.local. La clé Supabase publiahble n’est pas forcément secrète, mais elle ne doit pas être considérée comme une preuve d’autorisation.
+
+14)Configuration Next.js agressive de désactivation du cache
+
+Toutes les pages sont annoncées no-store : next config
+Cela peut nuire aux performances et au fonctionnement hors-ligne malgré les autres mécanismes PWA.
+Build fonctionnel, lint très déficient
+
+npm run build réussit.
+npm run lint échoue avec 177 erreurs et 2183 avertissements.
+Les principaux problèmes sont no-explicit-any, React hooks, variables inutilisées et expressions inutilisées.
+Aucun script de test automatisé dans package.json
+
+Les scripts disponibles sont uniquement dev, build, start et lint.
+Un test PWA existe dans test_verification.js, mais il nécessite un serveur local sur le port 3000.
+Dossier fortement pollué par les artefacts
+
+.next/, node_modules/, caches Turbopack, fichiers TypeScript build-info et sorties compilées sont présents.
+Ils gonflent inutilement le dossier et peuvent masquer les sources modifiées.
+Avertissement Turbopack lié à la racine du workspace
+
+Le build détecte un package-lock.json dans le dossier parent C:\Users\UTILISATEUR et ignore celui du projet.
+Il recommande de définir turbopack.root dans Next.js.
