@@ -8,11 +8,7 @@ self.addEventListener('install', (event) => {
 })
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil((async () => {
-    await self.clients.claim()
-    const windows = await self.clients.matchAll({ type: 'window' })
-    await Promise.all(windows.map((client) => client.navigate(client.url)))
-  })())
+  event.waitUntil(self.clients.claim())
 })
 
 precacheAndRoute(self.__WB_MANIFEST)
