@@ -104,6 +104,10 @@ class GradeDashboardTests(TestCase):
         self.assertEqual(subject['average'], Decimal('11.60'))
         self.assertEqual(dashboard['general_average'], Decimal('11.60'))
 
+    def test_dashboard_loads_subjects_and_notes_with_two_queries(self):
+        with self.assertNumQueries(2):
+            build_dashboard(self.student)
+
     def test_partial_components_are_provisional_and_general_average_is_weighted(self):
         Note.objects.create(
             student=self.student,

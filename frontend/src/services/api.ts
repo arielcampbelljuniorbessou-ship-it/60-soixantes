@@ -232,6 +232,12 @@ export async function updateNote(id: string, note: NoteInput): Promise<NoteRecor
   })
 }
 
+export async function deleteNote(id: string): Promise<void> {
+  await request<void>(`/api/grades/notes/${encodeURIComponent(id)}/`, {
+    method: 'DELETE',
+  })
+}
+
 export async function fetchStudySlots(): Promise<StudySlot[]> {
   return request<StudySlot[]>('/api/planning/slots/')
 }

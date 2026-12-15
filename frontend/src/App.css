@@ -630,6 +630,51 @@
   text-align: center;
 }
 
+.grade-chart {
+  display: grid;
+  gap: 5px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.grade-chart-row {
+  align-items: center;
+  display: grid;
+  gap: 8px;
+  grid-template-columns: minmax(0, 1.4fr) minmax(40px, 1fr) 42px;
+  min-height: 20px;
+}
+
+.grade-chart-label {
+  color: var(--text-muted);
+  font-size: 0.6875rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.grade-chart-track {
+  background: var(--surface-hover);
+  border-radius: 999px;
+  height: 7px;
+  overflow: hidden;
+}
+
+.grade-chart-bar {
+  background: var(--blue);
+  border-radius: inherit;
+  display: block;
+  height: 100%;
+}
+
+.grade-chart-score {
+  color: var(--text-strong);
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
 .evolution-3d {
   height: 100%;
   position: relative;
@@ -1065,6 +1110,25 @@
   margin-top: 8px;
 }
 
+.saved-grade-entry {
+  grid-template-columns: minmax(55px, 1fr) minmax(60px, 0.9fr) 64px minmax(128px, auto);
+}
+
+.grade-entry-actions {
+  align-items: center;
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+.grade-entry-actions .small-button {
+  flex: 1;
+}
+
+.grade-entry-actions .delete-note-button {
+  flex: 0 0 36px;
+}
+
 .grade-entry-label {
   color: var(--text-muted);
   font-size: 0.7rem;
@@ -1091,7 +1155,8 @@
 }
 
 .small-button,
-.icon-button {
+.icon-button,
+.delete-note-button {
   align-items: center;
   background: var(--surface-hover);
   border: 1px solid var(--border);
@@ -1107,13 +1172,25 @@
 }
 
 .small-button:hover:not(:disabled),
-.icon-button:hover:not(:disabled) {
+.icon-button:hover:not(:disabled),
+.delete-note-button:hover:not(:disabled) {
   border-color: var(--blue);
   color: var(--blue);
 }
 
+.delete-note-button {
+  color: var(--text-muted);
+  width: 36px;
+}
+
+.delete-note-button:hover:not(:disabled) {
+  border-color: var(--score-low);
+  color: var(--score-low);
+}
+
 .small-button:disabled,
-.icon-button:disabled {
+.icon-button:disabled,
+.delete-note-button:disabled {
   cursor: not-allowed;
   opacity: 0.55;
 }
@@ -1123,7 +1200,7 @@
 }
 
 .exam-entry {
-  grid-template-columns: 96px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(128px, auto);
 }
 
 .visually-hidden {
@@ -1269,6 +1346,15 @@
 
   .subject-card {
     padding: 16px;
+  }
+
+  .saved-grade-entry {
+    grid-template-columns: minmax(42px, 0.65fr) minmax(40px, 1fr) 56px;
+    gap: 5px;
+  }
+
+  .saved-grade-entry .grade-entry-actions {
+    grid-column: 2 / -1;
   }
 
   .footer {

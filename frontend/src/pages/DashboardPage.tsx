@@ -1,20 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from 'react'
 import { motion } from 'framer-motion'
-import { Activity, LogOut, Move3d, Plus, RotateCcw, Search } from 'lucide-react'
+import { Activity, LogOut, Move3d, Plus, RotateCcw, Search, Trash2 } from 'lucide-react'
 import GradeCalculatorChat from '../chatbot/GradeCalculatorChat'
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  LabelList,
-  ResponsiveContainer,
-  Tooltip,
-  YAxis,
-} from 'recharts'
 
 import {
   ApiError,
   createNote,
+  deleteNote,
   fetchGradeDashboard,
   fetchNotes,
   updateNote,
@@ -37,6 +29,7 @@ interface SubjectCardProps {
   notes: NoteRecord[]
   saving: boolean
   onSave: (id: string | null, note: NoteInput) => Promise<boolean>
+  onDelete: (id: string) => Promise<boolean>
 }
 
 interface GradeDraft {
@@ -54,16 +47,6 @@ interface ProjectedPoint {
   x: number
   y: number
   depth: number
-}
-
-const chartSubjectNames: Record<string, string> = {
-  'Introduction aux techniques de collecte de données': 'Collecte de données',
-  'Introduction à la BI/Big Data': 'BI / Big Data',
-  "Introduction à l'apprentissage : Machine learning": 'Machine learning',
-  'Investigation numérique': 'Investigation',
-  'Administration système : Windows et Linux': 'Admin. systèmes',
-  'Développement personnel : Leadership': 'Leadership',
-  'Projet fin de semestre': 'Projet semestre',
 }
 
 function scoreScale(value: string): 10 | 20 {
@@ -282,7 +265,7 @@ function Evolution3D({ data }: { data: TrendPoint[] }) {
   )
 }
 
-function SubjectCard({ subject, notes, saving, onSave }: SubjectCardProps) {
+function SubjectCard({ subject, notes, saving, onSave, onDelete }: SubjectCardProps) {
   const ccNotes = notes.filter((note) => note.matiere === subject.id && note.type === 'CC')
   const examNote = notes.find((note) => note.matiere === subject.id && note.type === 'EXAMEN')
   const [newCcValue, setNewCcValue] = useState('')
@@ -368,7 +351,7 @@ function SubjectCard({ subject, notes, saving, onSave }: SubjectCardProps) {
           const draft = ccDrafts[note.id] ?? { value: note.value, scale: note.scale }
           return (
             <form
-              className="grade-entry"
+              className="grade-entry saved-grade-entry"
               key={note.id}
               onSubmit={(event) => void submitCcEdit(event, note)}
             >
@@ -400,7 +383,19 @@ function SubjectCard({ subject, notes, saving, onSave }: SubjectCardProps) {
                 <option value={10}>/ 10</option>
                 <option value={20}>/ 20</option>
               </select>
-              <button type="submit" className="small-button" disabled={saving}>Enregistrer</button>
+              <div className="grade-entry-actions">
+                <button type="submit" className="small-button" disabled={saving}>Enregistrer</button>
+                <button
+                  type="button"
+                  className="delete-note-button"
+                  onClick={() => void onDelete(note.id)}
+                  disabled={saving}
+                  aria-label={`Supprimer la note CC ${index + 1}`}
+                  title="Supprimer cette note"
+                >
+                  <Trash2 size={16} aria-hidden="true" />
+                </button>
+              </div>
             </form>
           )
         })}
@@ -441,7 +436,6 @@ function SubjectCard({ subject, notes, saving, onSave }: SubjectCardProps) {
         </div>
         <form className="grade-entry exam-entry" onSubmit={(event) => void submitExam(event)}>
           <label className="visually-hidden" htmlFor={`exam-${subject.id}`}>Note d’examen de {subject.name} sur 20</label>
-          <button type="submit" className="small-button" disabled={saving}>Enregistrer</button>
           <input
             id={`exam-${subject.id}`}
             type="number"
@@ -453,6 +447,21 @@ function SubjectCard({ subject, notes, saving, onSave }: SubjectCardProps) {
             placeholder="Saisir une note sur 20"
             required
           />
+          <div className="grade-entry-actions">
+            <button type="submit" className="small-button" disabled={saving}>Enregistrer</button>
+            {examNote && (
+              <button
+                type="button"
+                className="delete-note-button"
+                onClick={() => void onDelete(examNote.id)}
+                disabled={saving}
+                aria-label={`Supprimer la note d’examen de ${subject.name}`}
+                title="Supprimer cette note"
+              >
+                <Trash2 size={16} aria-hidden="true" />
+              </button>
+            )}
+          </div>
         </form>
       </section>
     </article>
@@ -526,6 +535,25 @@ function DashboardPage({
       return true
     } catch (saveError) {
       setError(getErrorMessage(saveError))
+      return false
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function removeNote(id: string): Promise<boolean> {
+    if (!window.confirm('Supprimer cette note ? Cette action est irréversible.')) {
+      return false
+    }
+
+    setError('')
+    setSaving(true)
+    try {
+      await deleteNote(id)
+      await refreshDashboard()
+      return true
+    } catch (deleteError) {
+      setError(getErrorMessage(deleteError))
       return false
     } finally {
       setSaving(false)
@@ -634,20 +662,22 @@ function DashboardPage({
                   </div>
                 </div>
                 <div className="chart-container">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={dashboard.subjects.map((subject) => ({
-                      name: subject.name,
-                      chartName: chartSubjectNames[subject.name] ?? subject.name,
-                      moyenne: subject.average,
-                    }))} margin={{ top: 8, right: 12, left: -18, bottom: 4 }}>
-                      <CartesianGrid stroke="var(--chart-grid)" vertical={false} />
-                      <YAxis domain={[0, 20]} tick={{ fill: 'var(--text-muted)', fontSize: 12 }} axisLine={false} tickLine={false} />
-                      <Tooltip formatter={(value) => [`${formatScore(Number(value))} / 20`, 'Moyenne']} />
-                      <Bar dataKey="moyenne" fill="var(--blue)" radius={[6, 6, 0, 0]} maxBarSize={56}>
-                        <LabelList dataKey="chartName" position="inside" angle={-90} fill="#ffffff" fontSize={9} />
-                      </Bar>
-                    </BarChart>
-                  </ResponsiveContainer>
+                  <ol className="grade-chart" aria-label="Moyennes par matière">
+                    {dashboard.subjects.map((subject) => (
+                      <li className="grade-chart-row" key={subject.id} title={subject.name}>
+                        <span className="grade-chart-label">{subject.name}</span>
+                        <span className="grade-chart-track" aria-hidden="true">
+                          <span
+                            className="grade-chart-bar"
+                            style={{
+                              width: `${subject.average === null ? 0 : Math.max(0, Math.min(20, subject.average)) / 20 * 100}%`,
+                            }}
+                          />
+                        </span>
+                        <strong className="grade-chart-score">{formatScore(subject.average)}</strong>
+                      </li>
+                    ))}
+                  </ol>
                 </div>
               </article>
 
@@ -685,6 +715,7 @@ function DashboardPage({
                   notes={notes}
                   saving={saving}
                   onSave={saveNote}
+                  onDelete={removeNote}
                 />
               ))}
               {filteredSubjects.length === 0 && (

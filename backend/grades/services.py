@@ -23,13 +23,16 @@ def build_dashboard(student):
     subjects = []
     total_weighted = Decimal('0')
     total_coefficients = Decimal('0')
+    matieres = list(
+        student.filiere.matieres.filter(promo=student.promo).select_related('filiere', 'promo')
+    )
+    notes_by_subject = {}
+    for note in Note.objects.filter(student=student, matiere__in=matieres):
+        notes_by_subject.setdefault(note.matiere_id, []).append(note)
 
-    for matiere in student.filiere.matieres.filter(promo=student.promo).select_related('filiere', 'promo'):
-        cc_notes = Note.objects.filter(
-            student=student,
-            matiere=matiere,
-            type=Note.Type.CC,
-        )
+    for matiere in matieres:
+        subject_notes = notes_by_subject.get(matiere.id, [])
+        cc_notes = [note for note in subject_notes if note.type == Note.Type.CC]
 
         normalized_cc = [
             normalize_cc(note.value, note.scale)
@@ -41,11 +44,10 @@ def build_dashboard(student):
             else None
         )
 
-        exam_note = Note.objects.filter(
-            student=student,
-            matiere=matiere,
-            type=Note.Type.EXAMEN,
-        ).first()
+        exam_note = next(
+            (note for note in subject_notes if note.type == Note.Type.EXAMEN),
+            None,
+        )
         exam_value = (
             Decimal(str(exam_note.value))
             if exam_note is not None
