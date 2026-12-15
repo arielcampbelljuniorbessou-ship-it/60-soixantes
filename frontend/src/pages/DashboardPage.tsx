@@ -661,7 +661,7 @@ function DashboardPage({
                     <p>Résultats actuels sur 20</p>
                   </div>
                 </div>
-                <div className="chart-container">
+                <div className="chart-container grade-chart-container">
                   <ol className="grade-chart" aria-label="Moyennes par matière">
                     {dashboard.subjects.map((subject) => (
                       <li className="grade-chart-row" key={subject.id} title={subject.name}>

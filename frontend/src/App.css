@@ -578,6 +578,8 @@
 }
 
 .chart-card {
+  display: flex;
+  flex-direction: column;
   padding: 20px;
 }
 
@@ -612,11 +614,17 @@
 }
 
 .chart-container {
+  flex: 1;
   height: 230px;
   margin-top: 16px;
   min-width: 0;
   position: relative;
   width: 100%;
+}
+
+.grade-chart-container {
+  flex: 0 0 auto;
+  height: auto;
 }
 
 .chart-empty {
